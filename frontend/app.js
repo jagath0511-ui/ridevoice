@@ -16,15 +16,31 @@
   const ORB_TITLES = {
     idle: { label: "TAP TO START RIDE MODE", sub: "Hands-free • Zero-touch safety" },
     blue: { label: "LISTENING", sub: "Speak Hinglish, Tenglish, or English" },
-    amber: { label: "CONFIRM?", sub: "Say Yes / Haan / Avunu or Cancel" },
+    amber: { label: "CONFIRM?", sub: "Say Yes / Haan / Avunu or tap below" },
     green: { label: "SENT", sub: "Action completed safely" },
-    red: { label: "PAUSED FOR SAFETY", sub: "Slow down or resume after stopping" },
+    red: { label: "WIND RETRY", sub: "Speak clearly or pause safely" },
+  };
+
+  const INTENT_LABELS = {
+    reply: "Reply",
+    share_location: "Share Location",
+    log_cash: "Log Cash",
+    disambiguate: "Disambiguate",
+    ignore_alert: "Ignore Alert",
+    confirm: "Confirmed",
+    cancel: "Cancelled",
+    unknown: "Retry",
   };
 
   const dom = {
     engineStatusPill: document.getElementById("engineStatusPill"),
     muteToggleBtn: document.getElementById("muteToggleBtn"),
     languageSelect: document.getElementById("languageSelect"),
+    hudCashValue: document.getElementById("hudCashValue"),
+    hudMessagesCount: document.getElementById("hudMessagesCount"),
+    enableMicBtn: document.getElementById("enableMicBtn"),
+    rideModeBtn: document.getElementById("rideModeBtn"),
+    resumeSafetyBtn: document.getElementById("resumeSafetyBtn"),
     micStatusBanner: document.getElementById("micStatusBanner"),
     activeAlertBanner: document.getElementById("activeAlertBanner"),
     alertChannelBadge: document.getElementById("alertChannelBadge"),
@@ -33,29 +49,35 @@
     statusOrb: document.getElementById("statusOrb"),
     orbLabel: document.getElementById("orbLabel"),
     orbSubLabel: document.getElementById("orbSubLabel"),
-    transcriptPreview: document.getElementById("transcriptPreview"),
-    copilotReply: document.getElementById("copilotReply"),
-    rideModeBtn: document.getElementById("rideModeBtn"),
-    resumeSafetyBtn: document.getElementById("resumeSafetyBtn"),
-    confirmFallbackBar: document.getElementById("confirmFallbackBar"),
+    confirmActionDeck: document.getElementById("confirmActionDeck"),
+    confirmPromptHint: document.getElementById("confirmPromptHint"),
     confirmButtonsGroup: document.getElementById("confirmButtonsGroup"),
     disambigButtonsGroup: document.getElementById("disambigButtonsGroup"),
     confirmYesBtn: document.getElementById("confirmYesBtn"),
     confirmCancelBtn: document.getElementById("confirmCancelBtn"),
     chooseCustomerBtn: document.getElementById("chooseCustomerBtn"),
     chooseBrotherBtn: document.getElementById("chooseBrotherBtn"),
+    disambigCancelBtn: document.getElementById("disambigCancelBtn"),
+    senderTag: document.getElementById("senderTag"),
+    intentTag: document.getElementById("intentTag"),
+    langTag: document.getElementById("langTag"),
+    replyStateTag: document.getElementById("replyStateTag"),
+    transcriptPreview: document.getElementById("transcriptPreview"),
+    copilotReply: document.getElementById("copilotReply"),
     drawerToggleBtn: document.getElementById("drawerToggleBtn"),
     drawerChevron: document.getElementById("drawerChevron"),
     drawerContent: document.getElementById("drawerContent"),
     simulatorForm: document.getElementById("simulatorForm"),
     simTranscriptInput: document.getElementById("simTranscriptInput"),
-    noiseLevelSelect: document.getElementById("noiseLevelSelect"),
+    windNoiseToggle: document.getElementById("windNoiseToggle"),
+    windThresholdHint: document.getElementById("windThresholdHint"),
     confidenceSlider: document.getElementById("confidenceSlider"),
     confidenceVal: document.getElementById("confidenceVal"),
     durationSlider: document.getElementById("durationSlider"),
     durationVal: document.getElementById("durationVal"),
     resetDemoBtn: document.getElementById("resetDemoBtn"),
     shiftCashTotal: document.getElementById("shiftCashTotal"),
+    sentMessagesBadge: document.getElementById("sentMessagesBadge"),
     cashLedgerList: document.getElementById("cashLedgerList"),
     sentMessagesList: document.getElementById("sentMessagesList"),
     contactsList: document.getElementById("contactsList"),
@@ -68,11 +90,16 @@
     pending_action: null,
     pending_disambiguation: null,
     paused_for_safety: false,
+    shift_cash_total: 0,
+    sent_messages: [],
   };
 
+  let currentNoiseLevel = "low";
+  let currentOrbState = "idle";
   let isMuted = false;
   let isSpeaking = false;
   let isListening = false;
+  let micBlocked = false;
   let recognition = null;
   let listenTimeoutId = null;
   let audioCtx = null;
@@ -131,8 +158,17 @@
         playTone(260, 0, 0.22, 0.09);
       }
     } catch (_) {
-      // Ignore Web Audio restrictions if autoplay has not unlocked yet.
+      // Ignore Web Audio autoplay blocks.
     }
+  }
+
+  function updateOrbAnimation() {
+    const animate =
+      isListening ||
+      isSpeaking ||
+      currentOrbState === "blue" ||
+      currentOrbState === "amber";
+    dom.statusOrb.classList.toggle("is-animating", animate);
   }
 
   function speakText(text, openWindowAfter = false) {
@@ -164,14 +200,18 @@
     }
 
     isSpeaking = true;
+    updateOrbAnimation();
+
     utterance.onend = () => {
       isSpeaking = false;
+      updateOrbAnimation();
       if (openWindowAfter && appState.ride_mode_active && !appState.paused_for_safety) {
         startListeningWindow(6000);
       }
     };
     utterance.onerror = () => {
       isSpeaking = false;
+      updateOrbAnimation();
     };
 
     window.speechSynthesis.speak(utterance);
@@ -188,11 +228,26 @@
       } catch (_) {}
     }
     isListening = false;
+    updateOrbAnimation();
+  }
+
+  function setMicBlockedState(blocked, message = "") {
+    micBlocked = blocked;
+    dom.enableMicBtn.classList.toggle("hidden", !blocked);
+    if (message) {
+      dom.micStatusBanner.textContent = message;
+      dom.micStatusBanner.classList.remove("hidden");
+    } else if (!blocked) {
+      dom.micStatusBanner.classList.add("hidden");
+    }
   }
 
   function startListeningWindow(durationMs = 6000) {
     if (!SpeechRecognitionAPI) {
-      showMicUnavailable("Browser mic unavailable — use Judge Test Panel below");
+      setMicBlockedState(
+        true,
+        "Live browser mic unsupported here — use Enable Mic or the Live Voice Simulator."
+      );
       return;
     }
     if (isSpeaking || appState.paused_for_safety) return;
@@ -212,7 +267,8 @@
 
     rec.onstart = () => {
       isListening = true;
-      dom.micStatusBanner.classList.add("hidden");
+      setMicBlockedState(false);
+      updateOrbAnimation();
     };
 
     rec.onresult = (event) => {
@@ -236,13 +292,22 @@
 
     rec.onerror = (event) => {
       isListening = false;
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        showMicUnavailable("Browser mic unavailable — use Judge Test Panel below");
+      updateOrbAnimation();
+      if (
+        event.error === "not-allowed" ||
+        event.error === "service-not-allowed" ||
+        event.error === "audio-capture"
+      ) {
+        setMicBlockedState(
+          true,
+          "Microphone permission blocked — click Enable Mic or use the Voice Simulator."
+        );
       }
     };
 
     rec.onend = async () => {
       isListening = false;
+      updateOrbAnimation();
       if (listenTimeoutId) {
         clearTimeout(listenTimeoutId);
         listenTimeoutId = null;
@@ -260,25 +325,96 @@
         stopListening();
       }, durationMs);
     } catch (_) {
-      showMicUnavailable("Browser mic unavailable — use Judge Test Panel below");
+      setMicBlockedState(
+        true,
+        "Microphone permission blocked — click Enable Mic or use the Voice Simulator."
+      );
     }
   }
 
-  function showMicUnavailable(message) {
-    dom.micStatusBanner.textContent = message;
-    dom.micStatusBanner.classList.remove("hidden");
+  async function retryMicrophoneAccess() {
+    ensureAudioContext();
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+        setMicBlockedState(false);
+      } catch (_) {
+        setMicBlockedState(
+          true,
+          "Mic permission still blocked in browser settings — allow mic & click Enable Mic, or use Voice Simulator."
+        );
+        return;
+      }
+    }
+
+    if (!SpeechRecognitionAPI) {
+      dom.micStatusBanner.textContent =
+        "Browser speech recognition API unavailable in this browser — use the Live Voice Simulator on the right.";
+      dom.micStatusBanner.classList.remove("hidden");
+      return;
+    }
+
+    if (!appState.ride_mode_active) {
+      await toggleRideMode(true);
+    } else {
+      startListeningWindow(6000);
+    }
   }
 
-  function setOrbState(orbState, customLabel = null) {
+  function setOrbState(orbState, customLabel = null, customSub = null) {
     const valid = ["idle", "blue", "amber", "green", "red"].includes(orbState) ? orbState : "idle";
+    currentOrbState = valid;
     dom.statusOrb.className = `status-orb state-${valid}`;
     const info = ORB_TITLES[valid];
     dom.orbLabel.textContent = customLabel || info.label;
-    dom.orbSubLabel.textContent = info.sub;
+    dom.orbSubLabel.textContent = customSub || info.sub;
+    updateOrbAnimation();
   }
 
-  function renderState(state, orbOverride = null) {
+  function updateDialogueTags(state, meta = {}) {
+    // Sender Tag
+    let sender = meta.sender || "Rider";
+    if (state.pending_action) {
+      sender = state.pending_action.contact || state.pending_action.note || sender;
+    } else if (state.pending_disambiguation) {
+      sender = "Ravi (Choose Contact)";
+    } else if (state.active_alert) {
+      sender = state.active_alert.sender || state.active_alert.location_ref || sender;
+    }
+    dom.senderTag.textContent = sender;
+
+    // Intent Tag
+    let rawIntent = meta.intent || null;
+    if (!rawIntent && state.pending_action) {
+      rawIntent = state.pending_action.intent;
+    } else if (!rawIntent && state.pending_disambiguation) {
+      rawIntent = "disambiguate";
+    }
+    const intentText =
+      meta.intentLabel ||
+      (rawIntent ? INTENT_LABELS[rawIntent] || rawIntent : state.ride_mode_active ? "Listening" : "Standby");
+    dom.intentTag.textContent = intentText;
+
+    // Language Tag
+    const lang = meta.language || (state.pending_action && state.pending_action.language);
+    if (lang) {
+      dom.langTag.textContent = lang.charAt(0).toUpperCase() + lang.slice(1);
+      dom.langTag.classList.remove("hidden");
+    } else {
+      dom.langTag.classList.add("hidden");
+    }
+  }
+
+  function renderState(state, orbOverride = null, meta = {}) {
     appState = state;
+
+    // Top HUD live badges
+    const cashTotal = Number(state.shift_cash_total || 0);
+    const sentCount = (state.sent_messages || []).length;
+    dom.hudCashValue.textContent = `₹${cashTotal}`;
+    dom.hudMessagesCount.textContent = String(sentCount);
+    dom.sentMessagesBadge.textContent = String(sentCount);
 
     // Ride Mode button state
     if (state.ride_mode_active) {
@@ -292,7 +428,12 @@
     // Safety pause button
     dom.resumeSafetyBtn.classList.toggle("hidden", !state.paused_for_safety);
 
-    // Active alert banner
+    // Active alert banner + highlight matching pill
+    const activeType = state.active_alert ? state.active_alert.alert_type : null;
+    document.querySelectorAll(".pill-alert[data-alert]").forEach((pill) => {
+      pill.classList.toggle("is-active", pill.dataset.alert === activeType);
+    });
+
     if (state.active_alert) {
       dom.activeAlertBanner.classList.remove("hidden");
       dom.alertChannelBadge.textContent = state.active_alert.channel;
@@ -302,27 +443,67 @@
       dom.activeAlertBanner.classList.add("hidden");
     }
 
-    // Optional keyboard fallback buttons
+    // Confirmation Deck lighting up during Amber
     const showConfirm = Boolean(state.pending_action);
     const showDisambig = Boolean(state.pending_disambiguation);
-    dom.confirmFallbackBar.classList.toggle("hidden", !showConfirm && !showDisambig);
-    dom.confirmButtonsGroup.classList.toggle("hidden", !showConfirm);
+    const isAmberPending = showConfirm || showDisambig;
+
+    dom.confirmActionDeck.classList.toggle("is-amber-active", isAmberPending);
+    dom.confirmButtonsGroup.classList.toggle("hidden", showDisambig);
     dom.disambigButtonsGroup.classList.toggle("hidden", !showDisambig);
+    dom.disambigButtonsGroup.classList.toggle("has-three", showDisambig);
+
+    dom.confirmYesBtn.disabled = !showConfirm;
+    dom.confirmCancelBtn.disabled = !showConfirm;
+    dom.confirmYesBtn.classList.toggle("is-lit", showConfirm);
+    dom.confirmCancelBtn.classList.toggle("is-lit", showConfirm);
+
+    if (showConfirm) {
+      dom.confirmPromptHint.textContent =
+        "Amber Confirmation Active — say Yes / Haan / Avunu or tap below";
+    } else if (showDisambig) {
+      dom.confirmPromptHint.textContent =
+        "Multiple contacts matched 'Ravi' — choose one below or speak aloud";
+    } else {
+      dom.confirmPromptHint.textContent =
+        "Voice Confirmation Ready — Yes / Cancel light up during Amber confirmation";
+    }
 
     // Determine Orb State
     let resolvedOrb = orbOverride;
     if (!resolvedOrb) {
       if (state.paused_for_safety) resolvedOrb = "red";
-      else if (state.pending_action || state.pending_disambiguation) resolvedOrb = "amber";
+      else if (isAmberPending) resolvedOrb = "amber";
       else if (state.ride_mode_active) resolvedOrb = "blue";
       else resolvedOrb = "idle";
     }
-    const customLabel =
-      resolvedOrb === "red" && !state.paused_for_safety ? "RETRY VOICE" : null;
-    setOrbState(resolvedOrb, customLabel);
+
+    let customLabel = null;
+    let customSub = null;
+    if (resolvedOrb === "red") {
+      if (state.paused_for_safety) {
+        customLabel = "SAFETY PAUSE";
+        customSub = "Tap Resume After Stop to continue";
+      } else {
+        customLabel = "WIND RETRY";
+        customSub = "Wind noise too high — repeat clearly";
+      }
+    }
+    setOrbState(resolvedOrb, customLabel, customSub);
+
+    const stateLabels = {
+      idle: "Idle",
+      blue: "Listening",
+      amber: "Confirming",
+      green: "Sent",
+      red: state.paused_for_safety ? "Safety Pause" : "Wind Retry",
+    };
+    dom.replyStateTag.textContent = stateLabels[resolvedOrb] || "Ready";
+
+    updateDialogueTags(state, meta);
 
     // Shift Cash Total & Ledger
-    dom.shiftCashTotal.textContent = `₹${state.shift_cash_total}`;
+    dom.shiftCashTotal.textContent = `₹${cashTotal}`;
     renderLedger(state.cash_ledger);
     renderMessages(state.sent_messages);
     renderContacts(state.contacts);
@@ -362,7 +543,7 @@
     (contacts || []).forEach((c) => {
       const li = document.createElement("li");
       li.innerHTML = `<strong>${escapeHtml(c.name)}</strong> — ${escapeHtml(c.role)}
-        <span class="item-meta">${escapeHtml(c.phone)} • Pref: ${escapeHtml(c.preferred_language)}</span>`;
+        <span class="item-meta">${escapeHtml(c.phone)} • ${escapeHtml(c.preferred_language)}</span>`;
       dom.contactsList.appendChild(li);
     });
   }
@@ -375,6 +556,15 @@
       .replace(/"/g, "&quot;");
   }
 
+  function setWindNoiseLevel(level) {
+    currentNoiseLevel = ["low", "medium", "high"].includes(level) ? level : "low";
+    dom.windNoiseToggle.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.noise === currentNoiseLevel);
+    });
+    const threshold = currentNoiseLevel === "high" ? "0.70" : "0.55";
+    dom.windThresholdHint.textContent = `Gate ≥ ${threshold}`;
+  }
+
   async function toggleRideMode(forceActive = null) {
     ensureAudioContext();
     const nextActive = forceActive !== null ? forceActive : !appState.ride_mode_active;
@@ -382,8 +572,11 @@
       active: nextActive,
       language: dom.languageSelect.value,
     });
-    renderState(data.state, data.orb_state);
     dom.copilotReply.textContent = data.spoken_reply;
+    renderState(data.state, data.orb_state, {
+      sender: "Rider",
+      intentLabel: nextActive ? "Ride Active" : "Standby",
+    });
     if (nextActive) {
       playChime("alert");
       speakText(data.spoken_reply, true);
@@ -396,8 +589,11 @@
   async function triggerSimulatedAlert(alertType) {
     ensureAudioContext();
     const data = await apiRequest("/api/simulate-alert", "POST", { alert_type: alertType });
-    renderState(data.state, data.orb_state);
     dom.copilotReply.textContent = data.spoken_reply;
+    renderState(data.state, data.orb_state, {
+      sender: data.alert && data.alert.sender,
+      intentLabel: data.alert && data.alert.channel,
+    });
     playChime("alert");
     speakText(data.spoken_reply, true);
   }
@@ -412,7 +608,6 @@
       durationOverride !== null
         ? durationOverride
         : parseInt(dom.durationSlider.value, 10);
-    const noiseLevel = dom.noiseLevelSelect.value;
 
     dom.transcriptPreview.textContent = transcript || "(silence)";
 
@@ -420,18 +615,36 @@
       transcript,
       confidence,
       duration_ms: durationMs,
-      noise_level: noiseLevel,
+      noise_level: currentNoiseLevel,
       language: dom.languageSelect.value,
     });
 
-    renderState(data.state, data.orb_state);
-
     if (data.status === "ignored_spike") {
       dom.copilotReply.textContent = "Ignored short horn/bump spike (<400ms).";
+      renderState(data.state, data.orb_state, {
+        sender: "NoiseGuard",
+        intentLabel: "Horn Spike Ignored",
+      });
       return;
     }
 
     dom.copilotReply.textContent = data.spoken_reply || "Ready.";
+
+    const meta = {
+      intent: data.intent,
+      language: data.language,
+      sender:
+        (data.pending_action && (data.pending_action.contact || data.pending_action.note)) ||
+        (data.executed_entry && (data.executed_entry.contact || data.executed_entry.note)) ||
+        undefined,
+    };
+    if (data.status === "low_confidence_retry" || data.status === "paused_for_safety") {
+      meta.sender = "NoiseGuard";
+      meta.intentLabel =
+        data.status === "paused_for_safety" ? "Safety Pause" : "Wind Retry";
+    }
+
+    renderState(data.state, data.orb_state, meta);
 
     if (data.orb_state === "green") {
       playChime("confirm");
@@ -451,14 +664,47 @@
 
   async function submitConfirmation(replyText) {
     ensureAudioContext();
+    const pendingBefore = appState.pending_action;
     const data = await apiRequest("/api/confirm", "POST", { reply: replyText });
     dom.transcriptPreview.textContent = replyText;
     dom.copilotReply.textContent = data.spoken_reply;
-    renderState(data.state, data.orb_state);
+    renderState(data.state, data.orb_state, {
+      sender:
+        (data.entry && (data.entry.contact || data.entry.note)) ||
+        (pendingBefore && (pendingBefore.contact || pendingBefore.note)) ||
+        "Rider",
+      intentLabel: data.status === "executed" ? "Sent / Logged" : "Cancelled",
+    });
     if (data.orb_state === "green") {
       playChime("confirm");
     }
     speakText(data.spoken_reply, false);
+  }
+
+  async function initMicPermissionWatcher() {
+    if (!SpeechRecognitionAPI) {
+      setMicBlockedState(true);
+      return;
+    }
+    if (navigator.permissions && navigator.permissions.query) {
+      try {
+        const status = await navigator.permissions.query({ name: "microphone" });
+        const sync = () => {
+          if (status.state === "denied") {
+            setMicBlockedState(
+              true,
+              "Microphone permission blocked — click Enable Mic or use the Voice Simulator."
+            );
+          } else if (status.state === "granted") {
+            setMicBlockedState(false);
+          }
+        };
+        sync();
+        status.onchange = sync;
+      } catch (_) {
+        // Permissions API query for microphone is not supported in all browsers.
+      }
+    }
   }
 
   function bindEvents() {
@@ -472,6 +718,7 @@
 
     dom.rideModeBtn.addEventListener("click", () => toggleRideMode());
     dom.resumeSafetyBtn.addEventListener("click", () => toggleRideMode(true));
+    dom.enableMicBtn.addEventListener("click", () => retryMicrophoneAccess());
 
     dom.muteToggleBtn.addEventListener("click", () => {
       isMuted = !isMuted;
@@ -492,9 +739,9 @@
     });
 
     dom.drawerToggleBtn.addEventListener("click", () => {
-      const isHidden = dom.drawerContent.classList.toggle("hidden");
-      dom.drawerToggleBtn.setAttribute("aria-expanded", String(!isHidden));
-      dom.drawerChevron.textContent = isHidden ? "▼ Expand" : "▲ Collapse";
+      const collapsed = dom.drawerContent.classList.toggle("mobile-collapsed");
+      dom.drawerToggleBtn.setAttribute("aria-expanded", String(!collapsed));
+      dom.drawerChevron.textContent = collapsed ? "▼ Expand" : "▲ Collapse";
     });
 
     document.querySelectorAll("[data-alert]").forEach((btn) => {
@@ -515,6 +762,10 @@
       submitVoiceCommand(text);
     });
 
+    dom.windNoiseToggle.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setWindNoiseLevel(btn.dataset.noise));
+    });
+
     dom.confidenceSlider.addEventListener("input", () => {
       dom.confidenceVal.textContent = parseFloat(dom.confidenceSlider.value).toFixed(2);
     });
@@ -523,25 +774,28 @@
       dom.durationVal.textContent = `${dom.durationSlider.value}ms`;
     });
 
-    dom.confirmYesBtn.addEventListener("click", () => submitConfirmation("Yes"));
-    dom.confirmCancelBtn.addEventListener("click", () => submitConfirmation("Cancel"));
+    dom.confirmYesBtn.addEventListener("click", () => {
+      if (!dom.confirmYesBtn.disabled) submitConfirmation("Yes");
+    });
+    dom.confirmCancelBtn.addEventListener("click", () => {
+      if (!dom.confirmCancelBtn.disabled) submitConfirmation("Cancel");
+    });
     dom.chooseCustomerBtn.addEventListener("click", () => submitVoiceCommand("Ravi Customer"));
     dom.chooseBrotherBtn.addEventListener("click", () => submitVoiceCommand("Ravi Brother"));
+    dom.disambigCancelBtn.addEventListener("click", () => submitConfirmation("Cancel"));
 
     dom.resetDemoBtn.addEventListener("click", async () => {
       const data = await apiRequest("/api/reset", "POST", {});
       dom.transcriptPreview.textContent = "Ready when you start Ride Mode.";
       dom.copilotReply.textContent = data.spoken_reply;
-      renderState(data.state, "idle");
+      renderState(data.state, "idle", { sender: "Rider", intentLabel: "Standby" });
     });
   }
 
   async function init() {
     bindEvents();
-
-    if (!SpeechRecognitionAPI) {
-      showMicUnavailable("Browser mic unavailable — use Judge Test Panel below");
-    }
+    setWindNoiseLevel("low");
+    initMicPermissionWatcher();
 
     try {
       const [health, state] = await Promise.all([
