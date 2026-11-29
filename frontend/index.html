@@ -1,368 +1,85 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RideVoice — Hands-Free Co-Pilot for Two-Wheeler Riders</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F1218">
+<title>RideVoice</title>
+<link rel="manifest" href="/static/manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header Bar -->
-    <header class="top-bar">
-      <div class="brand-group">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <div class="brand-text">
-          <h1 class="brand-title">RideVoice</h1>
-          <span class="brand-subtitle">Two-Wheeler Rider Co-Pilot</span>
-        </div>
-      </div>
-
-      <div class="top-controls">
-        <div id="engineStatusPill" class="engine-pill" role="status">
-          Local Voice Engine Active (No API Key Needed)
-        </div>
-
-        <button id="muteToggleBtn" class="icon-btn" type="button" aria-pressed="false" title="Toggle voice readback">
-          🔊 Voice On
-        </button>
-
-        <label class="sr-only" for="languageSelect">Speech Language</label>
-        <select id="languageSelect" class="lang-select" aria-label="Speech Language">
-          <option value="auto">Auto (EN / HI / TE)</option>
-          <option value="english">English (India)</option>
-          <option value="hinglish">Hinglish</option>
-          <option value="tenglish">Tenglish</option>
-          <option value="hindi">Hindi (हिन्दी)</option>
-          <option value="telugu">Telugu (తెలుగు)</option>
-        </select>
-      </div>
-    </header>
-
-    <!-- 2-Column Cockpit Grid (60% Left Cockpit / 40% Right Simulator & Ledger) -->
-    <div class="cockpit-grid">
-      <!-- LEFT COLUMN (60%): Dark Ride Mode Cockpit (#0B1120) -->
-      <main class="cockpit-panel" aria-label="Ride Mode Cockpit">
-        <!-- Top HUD Strip -->
-        <div class="hud-strip">
-          <div class="hud-badges">
-            <div id="hudCashBadge" class="hud-badge hud-badge-cash" aria-live="polite">
-              <span class="hud-badge-label">Shift Cash:</span>
-              <strong id="hudCashValue">₹0</strong>
-            </div>
-            <div id="hudMessagesBadge" class="hud-badge hud-badge-msg" aria-live="polite">
-              <span class="hud-badge-label">Messages Sent:</span>
-              <strong id="hudMessagesCount">0</strong>
-            </div>
-          </div>
-
-          <div class="hud-actions">
-            <button id="enableMicBtn" class="btn btn-mic-retry hidden" type="button">
-              🎙️ Enable Mic
-            </button>
-            <button id="rideModeBtn" class="btn btn-primary btn-hud" type="button">
-              Start Ride Mode
-            </button>
-            <button id="resumeSafetyBtn" class="btn btn-danger btn-hud hidden" type="button">
-              Resume After Stop
-            </button>
-          </div>
-        </div>
-
-        <div id="micStatusBanner" class="mic-banner hidden" role="status"></div>
-
-        <!-- Incoming Alert Notification Strip -->
-        <section id="activeAlertBanner" class="alert-banner hidden" aria-live="polite">
-          <span class="alert-badge" id="alertChannelBadge">INCOMING</span>
-          <div class="alert-text-wrap">
-            <div class="alert-title" id="alertTitle">Incoming Alert</div>
-            <div class="alert-body" id="alertBody"></div>
-          </div>
-        </section>
-
-        <!-- Center Multi-Ring Glowing Voice-Visualizer Orb -->
-        <div class="orb-stage">
-          <div class="orb-wrapper">
-            <button id="statusOrb" class="status-orb state-idle" type="button" aria-label="Toggle Ride Mode">
-              <span class="orb-ring orb-ring-outer" aria-hidden="true"></span>
-              <span class="orb-ring orb-ring-mid" aria-hidden="true"></span>
-              <span class="orb-ring orb-ring-inner" aria-hidden="true"></span>
-              <span class="orb-core">
-                <span class="orb-wave" aria-hidden="true">
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                </span>
-                <span id="orbLabel" class="orb-label">TAP TO START RIDE MODE</span>
-                <span id="orbSubLabel" class="orb-sublabel">Hands-free • Zero-touch safety</span>
-              </span>
-            </button>
-          </div>
-
-          <!-- Directly Below Orb: 3 Tactile Incoming Alert Pills + Big Yes / Cancel Confirmation Deck -->
-          <div class="orb-controls-deck">
-            <div class="alert-pills-group" role="group" aria-label="Simulate Incoming Alert">
-              <span class="deck-caption">Simulate Incoming Alert</span>
-              <div class="alert-pills-row">
-                <button class="pill-alert" data-alert="whatsapp" type="button">
-                  <span class="pill-tag pill-wa">WA</span>
-                  <span>WhatsApp: Ravi Customer</span>
-                </button>
-                <button class="pill-alert" data-alert="delivery" type="button">
-                  <span class="pill-tag pill-cod">COD</span>
-                  <span>Delivery: Flat 302 ₹350</span>
-                </button>
-                <button class="pill-alert" data-alert="call" type="button">
-                  <span class="pill-tag pill-call">CALL</span>
-                  <span>Call: Mom</span>
-                </button>
-              </div>
-            </div>
-
-            <section id="confirmActionDeck" class="confirm-deck" aria-live="polite">
-              <div class="confirm-deck-header">
-                <span id="confirmPromptHint" class="confirm-hint">
-                  Voice Confirmation Ready — buttons light up on Amber prompt
-                </span>
-              </div>
-
-              <div id="confirmButtonsGroup" class="confirm-buttons-row">
-                <button id="confirmYesBtn" class="btn-tactile btn-yes" type="button" disabled>
-                  ✓ Yes / Haan / Avunu
-                </button>
-                <button id="confirmCancelBtn" class="btn-tactile btn-no" type="button" disabled>
-                  ✕ Cancel
-                </button>
-              </div>
-
-              <div id="disambigButtonsGroup" class="confirm-buttons-row hidden">
-                <button id="chooseCustomerBtn" class="btn-tactile btn-choice-primary" type="button">
-                  Ravi Customer
-                </button>
-                <button id="chooseBrotherBtn" class="btn-tactile btn-choice-secondary" type="button">
-                  Ravi Brother
-                </button>
-                <button id="disambigCancelBtn" class="btn-tactile btn-no is-lit" type="button">
-                  ✕ Cancel
-                </button>
-              </div>
-            </section>
-          </div>
-        </div>
-
-        <!-- High-Contrast 22px-24px Transcript & Reply Cards -->
-        <section class="dialogue-cards" aria-live="polite">
-          <article class="dialogue-card transcript-card">
-            <div class="card-meta-row">
-              <span class="card-role-tag">YOU SAID</span>
-              <div class="tag-pills">
-                <span id="senderTag" class="meta-pill meta-sender">Rider</span>
-                <span id="intentTag" class="meta-pill meta-intent">Standby</span>
-                <span id="langTag" class="meta-pill meta-lang hidden">Auto</span>
-              </div>
-            </div>
-            <p id="transcriptPreview" class="transcript-preview">Ready when you start Ride Mode.</p>
-          </article>
-
-          <article class="dialogue-card reply-card">
-            <div class="card-meta-row">
-              <span class="card-role-tag copilot-tag">RIDEVOICE CO-PILOT</span>
-              <span id="replyStateTag" class="meta-pill meta-state">Idle</span>
-            </div>
-            <p id="copilotReply" class="copilot-reply">Tap the orb or click a preset to begin.</p>
-          </article>
-        </section>
-      </main>
-
-      <!-- RIGHT COLUMN (40%): Live Voice Simulator & Shift Ledger -->
-      <aside class="simulator-panel" aria-label="Live Voice Simulator and Shift Ledger">
-        <div class="panel-header">
-          <div class="panel-title-wrap">
-            <h2 class="panel-title">Live Voice Simulator &amp; Shift Ledger</h2>
-            <span class="panel-subtitle">Test Hinglish, Tenglish, NoiseGuard &amp; live shift logs</span>
-          </div>
-          <div class="panel-header-actions">
-            <button id="resetDemoBtn" class="btn btn-reset" type="button">Reset Demo</button>
-            <button
-              id="drawerToggleBtn"
-              class="drawer-toggle"
-              type="button"
-              aria-expanded="true"
-              aria-controls="drawerContent"
-            >
-              <span id="drawerChevron">▲ Collapse</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="drawerContent" class="panel-body">
-          <!-- 1-Click Preset Tests -->
-          <section class="sim-section">
-            <h3 class="section-heading">1-Click Voice Test Presets</h3>
-            <div class="preset-grid">
-              <button
-                class="btn btn-preset"
-                type="button"
-                data-transcript="Tell Ravi main signal pe hoon paanch minute lagenge"
-                data-duration="1700"
-              >
-                <span class="preset-badge badge-hi">Hinglish</span>
-                <span class="preset-quote">"Tell Ravi main signal pe hoon paanch minute lagenge"</span>
-              </button>
-
-              <button
-                class="btn btn-preset"
-                type="button"
-                data-transcript="Ravi ki cheppu 5 minutes lo main gate daggara untanu"
-                data-duration="1800"
-              >
-                <span class="preset-badge badge-te">Tenglish</span>
-                <span class="preset-quote">"Ravi ki cheppu 5 minutes lo main gate daggara untanu"</span>
-              </button>
-
-              <button
-                class="btn btn-preset"
-                type="button"
-                data-transcript="Send my live location to Mom"
-                data-duration="1400"
-              >
-                <span class="preset-badge badge-loc">Location</span>
-                <span class="preset-quote">"Send my live location to Mom"</span>
-              </button>
-
-              <button
-                class="btn btn-preset"
-                type="button"
-                data-transcript="Log 350 rupees cash collected from Flat 302"
-                data-duration="1600"
-              >
-                <span class="preset-badge badge-cash">Cash</span>
-                <span class="preset-quote">"Log 350 rupees cash collected from Flat 302"</span>
-              </button>
-
-              <button
-                class="btn btn-preset"
-                type="button"
-                data-transcript="Tell Ravi I am outside"
-                data-duration="1300"
-              >
-                <span class="preset-badge badge-ambig">Ambiguous Ravi</span>
-                <span class="preset-quote">"Tell Ravi I am outside"</span>
-              </button>
-
-              <button
-                class="btn btn-preset btn-preset-warn"
-                type="button"
-                data-transcript="honk"
-                data-duration="250"
-              >
-                <span class="preset-badge badge-horn">Horn Spike</span>
-                <span class="preset-quote">"honk" (250ms NoiseGuard)</span>
-              </button>
-            </div>
-          </section>
-
-          <!-- Free-Text Input + Wind Noise Toggle + Confidence Slider -->
-          <section class="sim-section">
-            <h3 class="section-heading">Command Simulator &amp; NoiseGuard</h3>
-            <form id="simulatorForm" class="sim-form">
-              <label class="sr-only" for="simTranscriptInput">Voice Command Text</label>
-              <input
-                id="simTranscriptInput"
-                class="sim-input"
-                type="text"
-                placeholder="Type Hinglish / Tenglish / English (e.g., three fifty cash flat 302 or Haan)..."
-                autocomplete="off"
-              />
-              <button class="btn btn-primary" type="submit">Send</button>
-            </form>
-
-            <div class="noise-controls">
-              <div class="control-block">
-                <div class="control-label-row">
-                  <span>Wind / Traffic Noise</span>
-                  <span id="windThresholdHint" class="threshold-hint">Gate ≥ 0.55</span>
-                </div>
-                <div id="windNoiseToggle" class="segmented-toggle" role="group" aria-label="Wind Noise Level">
-                  <button class="seg-btn active" type="button" data-noise="low">Low</button>
-                  <button class="seg-btn" type="button" data-noise="medium">Medium</button>
-                  <button class="seg-btn" type="button" data-noise="high">High</button>
-                </div>
-              </div>
-
-              <div class="sliders-row">
-                <div class="control-block">
-                  <label class="control-label-row" for="confidenceSlider">
-                    <span>ASR Confidence</span>
-                    <strong id="confidenceVal" class="mono-val">0.88</strong>
-                  </label>
-                  <input
-                    id="confidenceSlider"
-                    type="range"
-                    min="0.30"
-                    max="0.95"
-                    step="0.01"
-                    value="0.88"
-                  />
-                </div>
-
-                <div class="control-block">
-                  <label class="control-label-row" for="durationSlider">
-                    <span>Duration</span>
-                    <strong id="durationVal" class="mono-val">1600ms</strong>
-                  </label>
-                  <input
-                    id="durationSlider"
-                    type="range"
-                    min="200"
-                    max="3000"
-                    step="50"
-                    value="1600"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Live Shift Cash Ledger & Sent Messages Feed -->
-          <section class="sim-section ledger-section">
-            <div class="ledger-grid">
-              <div class="dash-card">
-                <div class="dash-card-header">
-                  <span class="dash-card-title">Shift Cash Ledger</span>
-                  <span id="shiftCashTotal" class="cash-total">₹0</span>
-                </div>
-                <ul id="cashLedgerList" class="dash-list">
-                  <li class="empty-item">No COD cash logged yet.</li>
-                </ul>
-              </div>
-
-              <div class="dash-card">
-                <div class="dash-card-header">
-                  <span class="dash-card-title">Sent Messages &amp; ETA</span>
-                  <span id="sentMessagesBadge" class="count-pill">0</span>
-                </div>
-                <ul id="sentMessagesList" class="dash-list">
-                  <li class="empty-item">No replies or locations sent yet.</li>
-                </ul>
-              </div>
-            </div>
-          </section>
-
-          <!-- Preset Contacts Roster -->
-          <section class="sim-section">
-            <h3 class="section-heading">Rider Contacts Roster</h3>
-            <ul id="contactsList" class="contacts-chips"></ul>
-          </section>
-        </div>
-      </aside>
+<div class="wrap">
+  <header class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="var(--amber)" stroke-width="2.5"/><circle cx="16" cy="16" r="5.5" fill="var(--amber)"/><path d="M16 2v5M30 16h-5M2 16h5" stroke="var(--amber)" stroke-width="2.5" stroke-linecap="round"/></svg>
+      RideVoice
     </div>
-  </div>
+    <span class="pill static"><i></i>Command engine runs locally. No API keys needed.</span>
+    <button class="pill" id="voiceBtn" aria-pressed="true"><i></i><span id="voiceTxt">Voice on</span></button>
+    <select class="pill" id="lang" aria-label="Language">
+      <option value="auto">Auto: English, Hindi, Telugu</option>
+      <option value="english">English</option>
+      <option value="hinglish">Hinglish</option>
+      <option value="tenglish">Tenglish</option>
+      <option value="hindi">Hindi</option>
+      <option value="telugu">Telugu</option>
+    </select>
+    <button class="pill" id="themeBtn" aria-label="Switch theme">Theme</button>
+  </header>
 
-  <script src="/static/app.js"></script>
+  <main class="grid">
+    <section class="stage" id="stage" data-state="idle" aria-label="Voice co-pilot">
+      <div class="notice" id="notice" role="status"></div>
+      <h1 class="headline" id="head">Keep your eyes on the road.</h1>
+      <p class="sub" id="subline">Start ride mode and talk in Hinglish, Tenglish or English. RideVoice handles the phone.</p>
+
+      <div class="dial">
+        <svg viewBox="0 0 320 320" aria-hidden="true">
+          <g class="ticks" id="ticks"></g>
+          <circle class="ring" cx="160" cy="160" r="118"/>
+          <g id="bars"></g>
+        </svg>
+        <button class="core" id="core" aria-live="polite"><b id="coreLabel">Ready</b><span id="coreHint">Tap to start ride mode</span></button>
+      </div>
+
+      <div class="talk">
+        <div class="line"><small>You said</small><p id="said">Nothing yet.</p></div>
+        <div class="line reply"><small>RideVoice</small><p id="reply">Waiting for ride mode.</p></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="rideBtn">Start ride mode</button>
+        <button class="btn quiet" id="resume" hidden>I'm stopped, resume</button>
+      </div>
+      <p class="hint" id="hint">Try: "accept order", "call customer", "navigate".</p>
+    </section>
+
+    <aside class="side">
+      <section class="card" aria-label="Live shift">
+        <h2>Live shift</h2>
+        <div class="stats">
+          <div class="stat"><strong id="sTrips">0</strong><span>Sent</span></div>
+          <div class="stat"><strong id="sEarn">₹0</strong><span>Cash total</span></div>
+          <div class="stat"><strong id="sTime">0m</strong><span>Online</span></div>
+        </div>
+        <ul class="log" id="log"><li class="empty">Commands you give will show up here.</li></ul>
+      </section>
+
+      <section class="card" aria-label="Test panel">
+        <h2>Test without a mic</h2>
+        <p class="note">Tap a command or type your own. It runs exactly like speech.</p>
+        <div class="chips" id="chips"></div>
+        <div class="chips" id="scen"></div>
+        <div class="say">
+          <input id="txt" type="text" placeholder="Type a command" autocomplete="off" aria-label="Type a command">
+          <button class="btn" id="send">Send</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+<script src="/static/app.js"></script>
 </body>
 </html>

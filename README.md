@@ -12,7 +12,7 @@ No `.env` file, no secrets, and no external API keys are required.
 docker compose up --build
 ```
 
-Open **http://localhost:3000** in your browser. The app boots 100% locally and shows **"Local Voice Engine Active (No API Key Needed)"**.
+Open **http://localhost:3000** in your browser. The app uses no API keys; speech recognition is provided by the browser and shows **"Command engine runs locally. No API keys needed."**.
 
 ---
 
@@ -58,3 +58,11 @@ You can test RideVoice hands-free via Chrome/Edge microphone **or** without a mi
 - **`backend/intent_parser.py`**: 100% deterministic local multilingual parser (Hinglish, Tenglish, English, Hindi/Telugu script detection, spoken INR extractor, contact disambiguator, street-phrase cleaner). Optional `LLM_API_KEY` in `.env.example` is strictly unrequired.
 - **`backend/store.py`**: Thread-safe in-memory shift state (`RideStore`), preset contacts, simulated alerts, cash ledger, and sent message history.
 - **`frontend/`**: Mobile-first dark high-contrast Ride Mode UI using Web Speech API (`SpeechRecognition` + `speechSynthesis`) with Web Audio chimes and a zero-mic Judge Test Panel fallback.
+
+---
+
+## Limitations and roadmap
+
+- Alerts are simulated in this prototype.
+- Needs screen on in a browser tab (wake lock helps).
+- Next: Android foreground service, real WhatsApp/call/location integrations, real-road noise testing with riders.
